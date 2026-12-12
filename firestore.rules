@@ -1,0 +1,38 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isDean() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/deans/$(request.auth.uid));
+    }
+
+    match /deans/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+
+    match /catalog/{awardId} {
+      allow get, list: if true;
+    }
+
+    match /profiles/{profileId} {
+      allow get: if true;
+      allow list: if isDean();
+      allow create: if isDean()
+        && profileId.matches('^[1-9][0-9]{0,15}$')
+        && request.resource.data.keys().hasOnly(['name'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100;
+
+      match /awards/{awardId} {
+        allow get, list: if true;
+        allow create: if isDean()
+          && exists(/databases/$(database)/documents/profiles/$(profileId))
+          && exists(/databases/$(database)/documents/catalog/$(awardId))
+          && request.resource.data.keys().hasOnly(['issuedAt'])
+          && request.resource.data.issuedAt == request.time;
+        allow delete: if isDean();
+      }
+    }
+  }
+}
